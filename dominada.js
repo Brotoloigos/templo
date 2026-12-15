@@ -1,0 +1,309 @@
+{
+const NS=(window.SABOR&&SABOR.ns)||'tdh-';
+let PROG,THEME,EX,ACC,PH,TEST,WU,Q,MATH,HILB,METRICS,TP,MAIN,DEF;
+const rng=x=>Array.isArray(x)?x[0]+'–'+x[1]:x;
+function fmt(d){if(d.texto)return d.texto;let t=d.series!=null?d.series+' × ':'';
+ if(d.reps!=null)t+=rng(d.reps)+(d.bajadaSeg?' de '+d.bajadaSeg+' s':'');else if(d.seg!=null)t+=rng(d.seg)+' s';
+ if(d.nota)t+=', '+d.nota;return t}
+const restLab=s=>s>=60&&s%60===0?(s/60)+' min':s+' s';
+const item=i=>[i.ejercicio,fmt(i.dosis),restLab(i.descansoSeg),i.dosis.detalle||''];
+function adapt(pg,th){
+ PROG=pg;THEME=th;EX={};ACC=[];METRICS=[];
+ for(const [k,e] of Object.entries(pg.ejercicios)){EX[k]={t:e.nombre,m:e.metrica?[e.metrica.unidad,e.metrica.etiqueta]:null,h:e.tecnica,a:e.alternativa,sub:e.sustituto,fig:e.figura||k};
+  if(e.accesorio)ACC.push(k);if(e.metrica&&e.metrica.grafico)METRICS[e.metrica.principal?'unshift':'push']([k,e.metrica.grafico,e.metrica.unidad])}
+ MAIN=METRICS[0]?METRICS[0][0]:null;
+ PH=pg.fases.map(f=>({id:f.id,n:f.nombre,d:f.descripcion,chk:f.chequeo||null,w:f.semanas.map(sem=>sem.map(item))}));
+ TP=PH.length;TEST=pg.prueba.ejercicios.map(item);WU=pg.calentamiento||[];
+ Q=pg.evaluacion.preguntas.map(q=>({k:q.id,t:q.texto,rol:q.rol,o:q.opciones.map(o=>[o.valor,o.texto])}));
+ DEF={};pg.evaluacion.preguntas.forEach(q=>DEF[q.id]=q.defecto??q.opciones[0].valor);
+ MATH=(th.frases||[]).map(x=>({w:x.quien+(x.frase&&x.atribuida?' · frase atribuida':''),q:x.frase,f:x.dato}));
+ HILB=th.fraseFinal?{w:th.fraseFinal.quien,q:th.fraseFinal.frase,f:th.fraseFinal.dato}:(MATH[0]||{w:'',q:'',f:''});
+}
+const opt=id=>{const q=PROG.evaluacion.preguntas.find(x=>x.id===id);return q&&q.opciones.find(o=>o.valor===S.a[id])};
+const role=r=>{const q=PROG.evaluacion.preguntas.find(x=>x.rol===r);return q?opt(q.id):null};
+
+
+let KEY=NS+'primera-dominada-v2';
+const keyOf=id=>id==='primera-dominada'?NS+'primera-dominada-v2':NS+'logro-'+id;
+const fresh=()=>({v:2,prog:PROG?PROG.id:null,a:Object.assign({},DEF),weeks:null,started:null,done:{},notes:{},log:{},checks:{},sel:null,qed:null,metric:null});
+let S;
+function loadState(){KEY=keyOf(PROG.id);S=fresh();try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&v.v===2)S=Object.assign(fresh(),v);else if(PROG.id==='primera-dominada'){const o=JSON.parse(localStorage.getItem(NS+'primera-dominada-v1')||'null');if(o&&o.a){S.a=Object.assign(S.a,o.a);S.done=o.done||{};S.notes=o.notes||{}}}}catch(e){}if(!S.metric||!METRICS.find(m=>m[0]===S.metric))S.metric=MAIN}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fdate=s=>{if(!s)return'';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-CL',{day:'numeric',month:'long',year:'numeric'})};
+const msg=t=>{$('msg').textContent=t};
+
+function level(a){let L=Infinity;PROG.evaluacion.preguntas.forEach(q=>{const o=q.opciones.find(x=>x.valor===a[q.id]);if(o&&o.faseMax)L=Math.min(L,o.faseMax)});return L===Infinity?1:Math.max(1,Math.min(L,PH.length))}
+function gen(a){const L=level(a),W=[];for(let p=L-1;p<TP;p++)for(let k=0;k<PH[p].w.length;k++)W.push({p,k});W.push({p:TP,k:0});return W}
+const locked=()=>!!S.started;
+const plan=()=>locked()&&S.weeks?S.weeks:gen(S.a);
+const nd=()=>{const o=role('diasPorSemana');return o?+o.valor:3};
+const quita=()=>PROG.evaluacion.preguntas.some(q=>{const o=q.opciones.find(x=>x.valor===S.a[q.id]);return o&&o.quitaAccesorios});
+function exOf(w){let ex=w.p===TP?TEST:PH[w.p].w[w.k];if(quita()&&w.p<TP)ex=ex.filter(e=>!ACC.includes(e[0]));return ex}
+const exName=k=>{const sb=EX[k].sub;return sb&&Object.entries(sb.si).every(([q,v])=>S.a[q]===v)?sb.nombre:EX[k].t};
+function days(w){
+ const ex=exOf(w);
+ if(w.p===TP)return PROG.prueba.dias.map((d,j)=>({n:'Día '+(j+1),ex,note:d.nota||''}));
+ const sl=PROG.sesionLiviana;const out=[];for(let d=0;d<nd();d++)out.push({n:'Día '+(d+1),ex,note:sl&&d===sl.dia-1?sl.nota:''});return out;
+}
+function weekOk(W,i){const n=days(W[i]).length;let ok=0;for(let j=0;j<n;j++)if(S.done[i+'-'+j])ok++;return W[i].p===TP?ok>0:ok===n}
+function curWeek(W){for(let i=0;i<W.length;i++)if(!weekOk(W,i))return i;return W.length-1}
+function totals(W){let t=0,d=0;W.forEach((w,i)=>days(w).forEach((_,j)=>{t++;if(S.done[i+'-'+j])d++}));return{t,d}}
+function best(k){let b=0;for(const id in S.log){const v=+S.log[id][k];if(v>b)b=v}if(k===MAIN)for(const p in S.checks){const v=+(S.checks[p].neg||0);if(v>b)b=v}return b}
+const unit=(k,v)=>{const m=EX[k]&&EX[k].m;if(!m)return String(v);return m[0]==='s'?v+' s':m[0]==='kg'?v+' kg':v+' '+(+v===1?'dominada':'dominadas')};
+function restSec(r){const m=r.match(/(\d+)\s*(min|s)/);return m?(+m[1])*(m[2]==='min'?60:1):60}
+
+function lockIn(){if(!locked()){S.weeks=gen(S.a);S.started=today()}}
+
+function renderQs(){
+ const L=locked();
+ const tq=S.tq||{};$('qs').innerHTML=Q.map(q=>`<div class="q"><span class="t">${q.t}</span><div class="seg">${q.o.map(([v,l])=>`<button type="button" data-k="${q.k}" data-v="${v}" aria-pressed="${(L||tq[q.k])&&S.a[q.k]===v}" ${L?'disabled':''}>${l}</button>`).join('')}</div></div>`).join('');
+ $('hsub').textContent=L?`Tu plan está en marcha desde el ${fdate(S.started)}. Para cambiar estas respuestas, usa “Empezar de nuevo” al final de la página.`:'Desde dónde partes. Hazlo con calma, después de calentar un poco los hombros.';
+}
+function renderResult(W){
+ const p=PH[Math.min(W[0].p,TP-1)],mn=role('modo');
+ const falta=locked()?0:Q.filter(q=>!(S.tq||{})[q.k]).length;
+ $('result').innerHTML=`<span>Empiezas en</span><strong>Fase ${W[0].p+1} · ${p.n}</strong><span>${W.length} semanas · ${nd()} días por semana</span><span class="note">${mn&&mn.nota?mn.nota:p.d}</span>${locked()?'':falta?`<span class="empieza">Te ${falta===1?'falta 1 respuesta':'faltan '+falta+' respuestas'} para armar tu plan.</span>`:'<button type="button" class="btn coral empieza" id="empezar">Empezar mi plan</button>'}`;
+}
+function renderStat(W){
+ const {t,d}=totals(W),cur=curWeek(W),bn=MAIN?best(MAIN):0,ml=METRICS[0];
+ $('stat').innerHTML=S.qed?`<div><b>Logrado</b><span>el ${fdate(S.qed)}</span></div><div><b>${d} / ${t}</b><span>sesiones</span></div>`
+ :`<div><b>${d} / ${t}</b><span>sesiones hechas</span></div><div><b>Semana ${cur+1}</b><span>de ${W.length}</span></div>${bn?`<div><b>${unit(MAIN,bn)}</b><span>${ml[1].toLowerCase()}</span></div>`:''}`;
+}
+
+function checkPanel(W,i){
+ if(i===0)return'';const pr=W[i-1];
+ if(pr.p>=TP||pr.k!==PH[pr.p].w.length-1||!PH[pr.p].chk||!weekOk(W,i-1)||S.checks[pr.p])return'';
+ for(let j=0;j<4;j++)if(S.done[i+'-'+j])return'';
+ const ck=PH[pr.p].chk,nb=best(MAIN),thr=ck.saltarSiAlMenos,can=thr!=null&&pr.p+2<TP&&W[i]&&W[i].p===pr.p+1,um=EX[MAIN].m,ul=um[0]==='n'?'':' '+um[0];
+ return `<div class="panel" id="chkp" data-p="${pr.p}" data-i="${i}"><h4>Fin de la fase ${PH[pr.p].n}</h4><p>${esc(ck.texto||'Un chequeo rápido antes de seguir.')}</p>
+ <label class="lg" style="color:var(--ink)">${esc(ck.etiqueta||'Hoy')} <input type="number" inputmode="decimal" id="chkneg" value="${nb||''}" min="0" step="1">${ul}</label>
+ <p class="note">${can?`Si llegas a ${unit(MAIN,thr)} o más, puedes saltarte la fase ${PH[pr.p+1].n}.`:'Elige cómo seguir.'}</p>
+ <div class="btns"><button class="btn" data-c="go">Seguir con el plan</button><button class="btn ghost" data-c="rep">Me costó: repetir una semana</button>${can?`<button class="btn coral" data-c="skip" data-thr="${thr}">Avanzar: saltar a ${PH[pr.p+2].n}</button>`:''}</div></div>`;
+}
+function testPanel(W,i){
+ const w=W[i];if(w.p!==TP||S.qed||!weekOk(W,i)||i!==W.length-1)return'';
+ return `<div class="panel"><h4>Todavía no sale, y es normal</h4><p>${esc(PROG.prueba.siNoSale.texto)}</p><div class="btns"><button class="btn" id="morecasi">Sumar dos semanas y otra prueba</button></div></div>`;
+}
+
+function dayCard(W,i,j){const w=W[i],d=days(w)[j];const id=i+'-'+j,lg=S.log[id]||{};return `<div class="day ${S.done[id]?'done':''}"><h4>${d.n}${S.done[id]?'<span class="hand" style="color:var(--coral)">∎</span>':''}</h4>
+ <details class="wu"><summary>Calentamiento · 5 min</summary><ul>${WU.map(x=>`<li>${x}</li>`).join('')}</ul></details>
+ ${d.ex.map(([k,dose,rest,det])=>{const m=EX[k].m;return `<div class="ex"><a href="#t-${k}">${exName(k)}</a><span class="d${dose.length>16?' long':''}">${dose}</span>${det?`<span class="det">${esc(det)}</span>`:''}<div class="row2"><button type="button" class="rest" data-rest="${restSec(rest)}" data-name="${esc(exName(k))}">⏱ Descanso ${rest}</button>${m?`<label class="lg"><input type="number" inputmode="decimal" min="0" step="${m[0]==='kg'?'0.5':'1'}" data-log="${id}|${k}" value="${lg[k]??''}" aria-label="${esc(exName(k))}: ${m[1]}"> ${m[1]}</label>`:''}</div></div>`}).join('')}
+ ${d.note?`<p class="note" style="margin:4px 0 0">${d.note}</p>`:''}
+ ${w.p===TP?`<label class="chk"><input type="checkbox" id="win" ${S.qed?'checked':''}> ${esc(PROG.objetivo.texto)}</label>`:''}
+ <label class="chk"><input type="checkbox" data-id="${id}" ${S.done[id]?'checked':''}> Sesión hecha</label>
+ <input type="text" data-n="${id}" placeholder="Notas (cómo te sentiste, qué costó…)" value="${esc(S.notes[id]||'')}"></div>`}
+function renderWeeks(){
+ const W=plan();
+ if(S.sel==null||S.sel>=W.length)S.sel=curWeek(W);
+ $('weeks').innerHTML=W.map((w,i)=>`<button role="tab" data-w="${i}" class="${i===S.sel?'on':''} ${weekOk(W,i)?'ok':''}" aria-selected="${i===S.sel}">${w.p===TP?'Prueba':'Semana '+(i+1)}</button>`).join('');
+ const i=S.sel,w=W[i],q=w.p===TP||!MATH.length?HILB:MATH[(i+mo)%MATH.length];
+ const title=w.p===TP?PROG.prueba.nombre:`Fase ${w.p+1} · ${PH[w.p].n}`+(w.k?` · semana ${w.k+1}: un poco más`:'');
+ const L=locked();
+ $('week').innerHTML=checkPanel(W,i)+testPanel(W,i)+`<div class="wkhead"><h3>${title}</h3></div>${(q.q||q.f)?`<div class="mx">${q.q?`<p class="quote">“${q.q}”</p>`:''}<p class="who">${q.w}</p><p class="fact"><b>¿Sabías que…?</b> ${q.f}</p><div class="mx-acc">${w.p===TP||!MATH.length?'':`<a class="more" href="#/aprende/m/${(i+mo)%MATH.length}">Leer más</a>`}${w.p===TP||MATH.length<2?'':'<button type="button" class="more" id="more">Otro dato →</button>'}</div></div>`:''}
+ <div class="days">${days(w).map((_,j)=>dayCard(W,i,j)).join('')}</div>`;
+ const wb=$('weeks'),b=wb.querySelector('.on');if(b){const l=b.offsetLeft-wb.offsetLeft,r=l+b.offsetWidth;if(l<wb.scrollLeft||r>wb.scrollLeft+wb.clientWidth)wb.scrollLeft=l-16}
+}
+
+/* figuras de tiza */
+const C='var(--on-board)',K='var(--acc-b)';
+const ln=(a,b,c,d,col)=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"${col?` stroke="${col}"`:''}/>`;
+const hd=(x,y)=>`<circle cx="${x}" cy="${y}" r="7" fill="none"/>`;
+const bar=y=>`<line x1="14" y1="${y}" x2="86" y2="${y}" stroke-width="4"/>`;
+const up=(x,y1,y2)=>`<path d="M${x},${y1} L${x},${y2} M${x-5},${y2+5} L${x},${y2} L${x+5},${y2+5}" stroke="${K}"/>`;
+const dn=(x,y1,y2)=>`<path d="M${x},${y1} L${x},${y2} M${x-5},${y2-5} L${x},${y2} L${x+5},${y2-5}" stroke="${K}"/>`;
+const HANG=bar(14)+hd(50,30)+ln(40,40,60,40)+ln(40,40,38,14)+ln(60,40,62,14)+ln(50,37,50,66)+ln(50,66,45,92)+ln(50,66,55,92);
+const TOP=bar(24)+hd(50,15)+`<path d="M41,28 L32,36 L38,24 M59,28 L68,36 L62,24" fill="none"/>`+ln(41,28,59,28)+ln(50,22,50,54)+ln(50,54,46,84)+ln(50,54,54,84);
+const MID=bar(18)+hd(50,30)+`<path d="M41,40 L29,38 L37,18 M59,40 L71,38 L63,18" fill="none"/>`+ln(41,40,59,40)+ln(50,37,50,68)+ln(50,68,46,94)+ln(50,68,54,94);
+const FIG={
+ colgada:HANG,
+ escap:HANG+up(80,52,36),
+ isoarr:TOP+`<text x="68" y="64" fill="${K}" stroke="none" font-family="Caveat" font-size="20">5 s</text>`,
+ neg:TOP+dn(82,30,64),
+ banda:MID+`<path d="M44,18 Q26,70 50,98 Q74,70 56,18" fill="none" stroke="${K}" stroke-dasharray="4 4"/>`,
+ iso3:MID+ln(10,20,10,90,'var(--on-board-soft)')+`<circle cx="10" cy="24" r="3" fill="${K}" stroke="none"/><circle cx="10" cy="52" r="3" fill="${K}" stroke="none"/><circle cx="10" cy="80" r="3" fill="${K}" stroke="none"/>`,
+ single:TOP+`<text x="62" y="68" fill="${K}" stroke="none" font-family="Caveat" font-size="24">x=1</text>`,
+ media:MID+up(84,70,40),
+ escalera:TOP+`<path d="M64,88 L64,78 L74,78 L74,66 L84,66 L84,54 L94,54" fill="none" stroke="${K}"/>`,
+ remo:ln(6,94,94,94,'var(--on-board-soft)')+hd(22,44)+ln(30,48,66,52)+`<path d="M66,52 L71,72 L64,93" fill="none"/>`+`<path d="M32,50 L35,66 L32,82" fill="none"/>`+`<circle cx="32" cy="84" r="9" fill="none"/>`+up(46,84,62),
+ curl:hd(46,14)+ln(46,21,46,58)+ln(46,58,42,93)+ln(46,58,52,93)+ln(46,26,47,44)+ln(47,44,60,33)+`<rect x="56" y="27" width="10" height="8" rx="2" fill="none"/>`+`<path d="M72,52 Q80,38 70,26" fill="none" stroke="${K}"/>`,
+ hollow:ln(2,80,98,80,'var(--on-board-soft)')+hd(22,50)+`<path d="M30,55 Q38,71 54,74 Q74,70 93,54" fill="none"/>`+ln(31,58,55,60)+dn(54,24,52)+`<path d="M30,61 L30,79 M93,59 L93,79" stroke="${K}" stroke-width="1.6" stroke-dasharray="2 3"/>`
+};
+const CABEZA={colgada:[50,30,1],escap:[50,30,1],isoarr:[50,15,1],neg:[50,15,1],banda:[50,30,1],iso3:[50,30,1],single:[50,15,1],media:[50,30,1],escalera:[50,15,1],remo:[22,44,1],curl:[46,14,1],hollow:[22,50,-1]};
+const cola=k=>{const c=CABEZA[k];if(!c)return'';const [x,y,s]=c;return `<path d="M${x+5*s},${y-5} C${x+16*s},${y-7} ${x+18*s},${y+5} ${x+13*s},${y+18}" stroke-width="3.4"/><circle cx="${x+8*s}" cy="${y-6}" r="2.4" fill="${K}" stroke="none"/>`};
+const mujer=()=>!!(window.TDHApp&&TDHApp.trato&&TDHApp.trato()==='f');
+const svgFig=k=>`<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="${C}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${FIG[k]||''}${mujer()?cola(k):''}</svg>`;
+function renderTec(){$('tec').innerHTML=Object.entries(EX).map(([k,e])=>`<div class="card" id="t-${k}">${svgFig(e.fig)}<div><h4>${e.t}</h4><p>${e.h}</p>${e.a?`<p class="alt">${e.a}</p>`:''}</div></div>`).join('')}
+
+/* curva del encabezado */
+function flower(x,y,s=1){s=Math.max(.7,s);return `<path d="M${x-7*s},${y} L${x-2*s},${y+5*s} L${x+8*s},${y-7*s}" fill="none" stroke="var(--acc-b)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`}
+const fig=$('fig');
+function draw(){
+ if(!PROG||!S)return;const W=plan(),Wd=fig.clientWidth,H=fig.clientHeight;if(!Wd||!H)return;
+ const m={l:8,r:16,t:30,b:28},pw=Wd-m.l-m.r,ph=H-m.t-m.b,n=W.length;
+ const x=i=>m.l+pw*i/n,y=lv=>m.t+ph*(1-lv/(TP+1));
+ const pts=[];W.forEach((w,i)=>{const lv=w.p===TP?TP+1:w.p+1+w.k*(.9/PH[w.p].w.length);pts.push([x(i),y(lv)],[x(i+1),y(lv)])});
+ const d='M'+pts.map(p=>p.join(',')).join(' L');
+ const r=totals(W);
+ let g='';for(let i=0;i<=n;i++)g+=`<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${m.t+ph}" stroke="var(--on-board)" stroke-opacity=".08"/>`;
+ for(let l=1;l<=TP;l++)g+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y(l)}" y2="${y(l)}" stroke="var(--on-board)" stroke-opacity=".08"/>`;
+ const cw=curWeek(W),cx=x(cw)+pw/n/2,cy=pts[cw*2][1];
+ const tier=(document.documentElement.dataset.estilo||'pizarra')!=='pizarra';let fl='';if(tier)W.forEach((w,i)=>{if(weekOk(W,i)){const fx=(x(i)+x(i+1))/2,fy=pts[i*2][1]-14;fl+=flower(fx,fy,Math.min(1,pw/n/26))}});
+ fig.innerHTML=`<svg viewBox="0 0 ${Wd} ${H}">${g}
+ <line x1="${m.l}" x2="${m.l+pw}" y1="${y(TP+1)}" y2="${y(TP+1)}" stroke="var(--on-board)" stroke-dasharray="6 6" stroke-opacity=".6"/>
+ <text x="${m.l+pw}" y="${y(TP+1)-10}" text-anchor="end" fill="var(--on-board)" font-family="Caveat" font-size="22">${esc(PROG.metaCurva||'Meta')}</text>
+ <path d="${d}" fill="none" stroke="var(--on-board)" stroke-opacity=".35" stroke-width="3" stroke-linejoin="round"/>
+ <path class="prog" d="${d}" fill="none" stroke="var(--acc-b)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${S.qed?0:1-r.d/r.t}"/>${fl}
+ <circle cx="${S.qed?x(n):cx}" cy="${S.qed?y(TP+1):cy}" r="7" fill="var(--acc-b)" stroke="var(--board)" stroke-width="3"/>
+ <text x="${m.l}" y="${H-6}" fill="var(--on-board)" fill-opacity=".7" font-size="13" style="font-family:var(--font)">semana 1</text>
+ <text x="${m.l+pw}" y="${H-6}" text-anchor="end" fill="var(--on-board)" fill-opacity=".7" font-size="13" style="font-family:var(--font)">semana ${n}</text></svg>`;
+}
+new ResizeObserver(draw).observe(fig);
+
+/* gráfico de progreso */
+const ch=$('chart');
+function series(k){const W=plan(),out=[];W.forEach((w,i)=>days(w).forEach((_,j)=>{const v=S.log[i+'-'+j]?.[k];if(v!==undefined&&v!=='')out.push({v:+v,lab:(w.p===TP?'P':'S'+(i+1))+'·D'+(j+1)})}));if(k===MAIN)for(const p in S.checks)if(S.checks[p].neg)out.push({v:+S.checks[p].neg,lab:'Chequeo'});return out}
+function renderTabs(){$('mtabs').innerHTML=METRICS.map(([k,l])=>`<button type="button" data-m="${k}" aria-pressed="${S.metric===k}">${l}</button>`).join('')}
+function drawChart(){
+ if(!PROG||!S)return;
+ if(!METRICS.length){ch.innerHTML='';return}
+ const mt=METRICS.find(x=>x[0]===S.metric)||METRICS[0],sr=series(mt[0]),W=ch.clientWidth,H=ch.clientHeight;if(!W||!H)return;
+ const pj=$('proj');if(pj)pj.innerHTML='';
+ if(sr.length<1){ch.innerHTML=`<div class="empty">Anota tus ${mt[2]==='kg'?'kilos':mt[2]==='n'?'dominadas':'segundos'} de ${mt[1].toLowerCase()} en cada sesión y aquí verás la curva.</div>`;return}
+ const P=PROG.proyeccion&&PROG.proyeccion.metrica===mt[0]?PROG.proyeccion:null;let fit=null,ext=sr.length-1;
+ if(P&&sr.length>=3){const n=sr.length,xs=sr.map((_,i)=>i),ys=sr.map(s=>s.v),mx=xs.reduce((a,b)=>a+b)/n,my=ys.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;xs.forEach((x,i)=>{sxy+=(x-mx)*(ys[i]-my);sxx+=(x-mx)**2;syy+=(ys[i]-my)**2});const a=sxx?sxy/sxx:0,b=my-a*mx,r2=syy?(sxy*sxy)/(sxx*syy):1;fit={a,b,r2};if(a>0&&ys[n-1]<P.meta){const xm=(P.meta-b)/a;if(xm>n-1&&xm<=n-1+Math.max(12,n*2)){fit.xm=xm;ext=Math.ceil(xm)}}}
+ const m={l:44,r:56,t:24,b:34},pw=W-m.l-m.r,ph=H-m.t-m.b,max=Math.max(...sr.map(s=>s.v),P&&fit?P.meta:0)*1.15||1;
+ const st=Math.max(1,Math.ceil(max/4/(mt[2]==='kg'?5:5))*5);
+ const x=i=>m.l+(ext===0?pw/2:pw*i/ext),y=v=>m.t+ph*(1-v/max);
+ let g='';for(let v=0;v<=max;v+=st)g+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end" font-size="13" fill="var(--mut)">${v}</text>`;
+ const d=sr.map((s,i)=>(i?'L':'M')+x(i)+','+y(s.v)).join(' ');
+ const L=sr[sr.length-1],step=Math.max(1,Math.ceil(56/((pw/(ext||1))||56)));
+ let xl='';sr.forEach((s,i)=>{if(i%step===0||i===sr.length-1)xl+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--mut)">${esc(s.lab)}</text>`});
+ let tr='';if(fit){const x0=0,x1=fit.xm!=null?fit.xm:sr.length-1;tr=`<line x1="${x(x0)}" y1="${y(fit.b)}" x2="${x(x1)}" y2="${y(fit.a*x1+fit.b)}" stroke="var(--ink)" stroke-opacity=".45" stroke-width="2" stroke-dasharray="6 5"/>`;if(P)tr+=`<line x1="${m.l}" x2="${m.l+pw}" y1="${y(P.meta)}" y2="${y(P.meta)}" stroke="var(--coral)" stroke-opacity=".5" stroke-dasharray="2 4"/><text x="${m.l+4}" y="${y(P.meta)-6}" font-size="12" fill="var(--coral)">meta ${esc(unit(mt[0],P.meta))}</text>`;if(fit.xm!=null)tr+=`<circle cx="${x(fit.xm)}" cy="${y(P.meta)}" r="5" fill="none" stroke="var(--coral)" stroke-width="2"/>`;
+  const nf=v=>(Math.round(v*100)/100).toLocaleString('es-CL'),sg=fit.b<0?' − ':' + ';if(pj)pj.innerHTML=`<p class="note" style="margin:10px 0 0"><b>Tendencia (mínimos cuadrados):</b> y = ${nf(fit.a)}x${sg}${nf(Math.abs(fit.b))} · r² = ${nf(fit.r2)}. ${fit.xm!=null?`A este ritmo llegarías a ${esc(P.texto)} en unos <b>${Math.max(1,Math.ceil(fit.xm-(sr.length-1)))} registros más</b>. Es una tendencia, no una promesa: el cuerpo no es lineal.`:fit.a<=0?'Por ahora la recta va plana: es normal que haya semanas así.':''}</p>`}
+ ch.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="paint-order:stroke">${g}${xl}${tr}<path d="${d}" fill="none" stroke="var(--coral)" stroke-width="3" stroke-linejoin="round"/>${sr.map((s,i)=>`<circle cx="${x(i)}" cy="${y(s.v)}" r="4" fill="var(--coral)"/>`).join('')}<text x="${x(sr.length-1)+10}" y="${y(L.v)+5}" font-size="15" font-weight="700" fill="var(--ink)">${L.v} ${mt[2]}</text></svg>`;
+}
+new ResizeObserver(drawChart).observe(ch);
+
+const curTab=()=>window.TDHApp&&TDHApp.tab?TDHApp.tab(!!S.started):'programa';
+function renderPane(){const t=curTab(),v=$('v-dom');if(v)v.dataset.tab=t;const tb=$('dom-tabs');if(tb&&window.TDHApp&&TDHApp.tabs)tb.innerHTML=TDHApp.tabs(t);
+ if(t==='hoy'){$('week').innerHTML='';$('weeks').innerHTML='';renderHoy()}else{$('hoy').innerHTML='';renderWeeks()}}
+function renderHoy(){const W=plan(),el=$('hoy');if(!el)return;const {t,d}=totals(W);
+ let ni=-1,nj=-1;for(let i=0;i<W.length&&ni<0;i++){const n=days(W[i]).length;for(let j=0;j<n;j++)if(!S.done[i+'-'+j]){ni=i;nj=j;break}}
+ const A=window.TDHApp||{},hh=A.hojaHoy?A.hojaHoy(PROG.id):null;
+ const lab=(i,j)=>(W[i].p===TP?'La prueba':'Semana '+(i+1))+' · '+days(W[i])[j].n;
+ const fase=i=>W[i].p===TP?PROG.prueba.nombre:`Fase ${W[i].p+1} · ${PH[W[i].p].n}`;
+ const hecho=!!(hh&&S.done[hh.k]);let h=(A.hoyTop?A.hoyTop(d,t,!!S.qed,hecho):'')+(A.instalar?A.instalar('hoy'):'');
+ if(S.qed){h+=`<div class="hoy-ok"><svg class="hoy-tick" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 26 L19 36 L40 12" fill="none" stroke="var(--coral)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h2>Logrado</h2><p>Lo lograste el ${fdate(S.qed)}.</p>${PROG.siguiente?`<button type="button" class="btn coral" data-start-logro="${esc(PROG.siguiente.id)}">${esc(PROG.siguiente.texto)}</button>`:''}</div></div>`;el.innerHTML=h;return}
+ if(!S.started)h+=`<p class="hoy-nota">Tu plan todavía no empieza. Responde las preguntas de Programa y toca «Empezar mi plan»: así queda a tu medida. <button type="button" class="link" data-vtab="programa">Ir a las preguntas</button></p>`;
+ if(hecho){const [hi,hj]=hh.k.split('-').map(Number);h+=`<div class="hoy-ok"><svg class="hoy-tick" viewBox="0 0 48 48" aria-hidden="true"><path d="M9 26 L19 36 L40 12" fill="none" stroke="var(--coral)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h2>Hoy ya entrenaste</h2><p>${esc(hh.t||'')}</p><div class="btns"><button type="button" class="btn" data-ver-hoja="${hh.n}">Ver la hoja ${hh.n}</button><button type="button" class="btn ghost" data-reabrir="${hh.k}">Reabrir la sesión de hoy</button></div></div></div>${W[hi]&&days(W[hi])[hj]?`<details class="hoy-next"><summary>Ver o corregir lo de hoy</summary><div class="days one">${dayCard(W,hi,hj)}</div></details>`:''}`;
+  if(ni>=0)h+=`<details class="hoy-next"><summary>La próxima sesión: ${lab(ni,nj)}</summary><div class="days one">${dayCard(W,ni,nj)}</div></details>`}
+ else if(ni>=0)h+=`<h2 class="hoy-h">${lab(ni,nj)}</h2><p class="sub" style="margin-bottom:0">${esc(fase(ni))}</p>${A.teaser?A.teaser():''}${checkPanel(W,ni)}${testPanel(W,ni)}<div class="days one">${dayCard(W,ni,nj)}</div>`;
+ else h+=testPanel(W,W.length-1)||'<p class="note">Terminaste todas las sesiones del plan.</p>';
+ el.innerHTML=h}
+function all(){const W=plan();renderQs();renderResult(W);renderStat(W);renderPane();renderTabs();draw();drawChart();window.TDHApp&&TDHApp.domRendered()}
+let mo=0;
+
+/* temporizador */
+let tEnd=0,tInt=null,ac=null;
+function beep(){try{if(!ac)return;[0,.35,.7].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.25,ac.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t+.3);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.3)})}catch(e){}}
+function tick(){const left=Math.max(0,Math.round((tEnd-Date.now())/1000));$('tnum').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');if(left<=0&&!$('timer').classList.contains('end')){$('timer').classList.add('end');$('tlab').textContent='¡A la barra!';beep();window.TDHPuzzle&&TDHPuzzle.end();try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}}
+function startT(sec,name){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume()}catch(e){}tEnd=Date.now()+sec*1000;$('timer').hidden=false;$('timer').classList.remove('end');$('tlab').textContent='Descanso · '+name;document.body.classList.add('timing');window.TDHPuzzle&&TDHPuzzle.start();clearInterval(tInt);tInt=setInterval(tick,250);tick()}
+function stopT(){clearInterval(tInt);window.TDHPuzzle&&TDHPuzzle.hide();$('timer').hidden=true;document.body.classList.remove('timing')}
+$('tstop').addEventListener('click',stopT);
+window.TDHTimer=startT;
+$('tplus').addEventListener('click',()=>{tEnd=Math.max(tEnd,Date.now())+15000;$('timer').classList.remove('end');tick()});
+
+/* celebración */
+function celebrate(){
+ const ce=Object.assign({titulo:'¡Logrado!',texto:'Objetivo cumplido el {fecha}.',subtexto:'',simbolos:[]},THEME.celebracion||{},PROG.celebracion||{}),sy=(document.documentElement.dataset.estilo||'pizarra')!=='pizarra'?['✓','π','7,0','∞','√2','✓','Σ','x=1','φ','∎','✓','Δ']:(ce.simbolos||[]);
+ $('qed').innerHTML=sy.map((s,i)=>`<span class="s" style="left:${(i*8.3+3)%100}%;animation-duration:${7+(i%5)*1.6}s;animation-delay:${-(i*1.3)}s">${s}</span>`).join('')+`<div class="in"><div class="big">∎</div><h2>${esc(ce.titulo)}</h2><p style="font-size:20px">${esc(ce.texto.replace('{fecha}',fdate(S.qed)))}</p><p style="opacity:.8">${esc(ce.subtexto||'')}</p><div class="btns" style="justify-content:center;margin-top:14px;display:flex;flex-wrap:wrap;gap:10px"><button class="btn coral" data-cert>Ver mi certificado</button>${PROG.siguiente?`<button class="btn ghost" data-siguiente="${esc(PROG.siguiente.id)}" style="color:inherit;border-color:currentColor">${esc(PROG.siguiente.texto)} →</button>`:''}<button class="btn ghost" id="qclose" style="color:inherit;border-color:currentColor">Cerrar</button></div></div>`;
+ $('qed').hidden=false;
+}
+
+/* eventos */
+document.addEventListener('click',e=>{
+ const t=e.target;
+ const q=t.closest('.seg button');if(q&&!locked()){S.a[q.dataset.k]=q.dataset.v;S.tq=S.tq||{};S.tq[q.dataset.k]=1;S.sel=null;save();all();return}
+ const tl=t.closest('#hoy .ex a[href^="#t-"]');if(tl){e.preventDefault();const ex=tl.closest('.ex'),ya=ex.querySelector('.tec-in');if(ya){ya.remove();return}const c=$(tl.getAttribute('href').slice(1));if(c)ex.insertAdjacentHTML('beforeend',`<div class="card tec-in">${c.innerHTML}</div>`);return}
+ if(t.id==='empezar'){lockIn();save();window.TDHApp&&TDHApp.setTab('hoy');all();scrollTo(0,0);return}
+ const ra=t.closest('#v-dom [data-reabrir]');if(ra){delete S.done[ra.dataset.reabrir];save();all();return}
+ const vt=t.closest('#v-dom [data-vtab]');if(vt){window.TDHApp&&TDHApp.setTab(vt.dataset.vtab);renderPane();scrollTo(0,0);return}
+ const w=t.closest('.weeks button');if(w){S.sel=+w.dataset.w;save();renderWeeks();return}
+ if(t.id==='more'){mo++;renderWeeks();return}
+ const r=t.closest('.rest');if(r){startT(+r.dataset.rest,r.dataset.name);return}
+ const mb=t.closest('#mtabs button');if(mb){S.metric=mb.dataset.m;save();renderTabs();drawChart();return}
+ const c=t.closest('#chkp button');if(c){
+  const pn=$('chkp'),p=+pn.dataset.p,i=+pn.dataset.i,nv=+($('chkneg').value||0),W=S.weeks;
+  if(c.dataset.c==='skip'&&nv<+c.dataset.thr){msg('');$('chkneg').focus();pn.querySelector('.note').textContent=`Para saltar necesitas ${unit(MAIN,c.dataset.thr)} o más. Elige otra opción o prueba de nuevo otro día.`;return}
+  S.checks[p]={c:c.dataset.c,neg:nv||null,date:today()};
+  if(c.dataset.c==='rep')W.splice(i,0,{p,k:PH[p].w.length-1});
+  if(c.dataset.c==='skip')W.splice(i,PH[p+1].w.length);
+  S.sel=i;save();all();return}
+ if(t.id==='morecasi'){const rp=PH.findIndex(f=>f.id===PROG.prueba.siNoSale.repetirFase),st=S.weeks.length;PH[rp].w.forEach((_,k)=>S.weeks.push({p:rp,k}));S.weeks.push({p:TP,k:0});S.sel=st;save();all();return}
+ if(t.id==='qclose'){$('qed').hidden=true;return}
+ const sg=t.closest('[data-siguiente]');if(sg){$('qed').hidden=true;window.TDHApp&&TDHApp.startLogro(sg.dataset.siguiente);return}
+ if(t.closest('[data-cert]')){$('qed').hidden=true;window.TDHShare&&TDHShare.cert();return}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.matches('input[data-id]')){lockIn();if(t.checked)S.done[t.dataset.id]=true;else delete S.done[t.dataset.id];save();if(t.checked&&window.TDHAnimo){const W=plan(),[wi,dj]=t.dataset.id.split('-').map(Number),kind=weekOk(W,wi)?'semana':'sesion',dd=days(W[wi])[dj];window.TDHFin?TDHFin(kind,{p:PROG.id,k:t.dataset.id,t:`${PROG.titulo||PROG.nombre} · ${W[wi].p===TP?'la prueba':'semana '+(wi+1)}, ${dd?dd.n.toLowerCase():''}`}):TDHAnimo(kind)}all();return}
+ if(t.id==='win'){lockIn();if(t.checked){S.qed=today();const W=plan(),i=S.sel;S.done[i+'-0']=S.done[i+'-0']||true;save();all();celebrate()}else{S.qed=null;save();all()}return}
+ if(t.matches('input[data-log]')){const [id,k]=t.dataset.log.split('|');lockIn();S.log[id]=S.log[id]||{};if(t.value==='')delete S.log[id][k];else S.log[id][k]=+t.value;save();renderStat(plan());drawChart();renderQs();return}
+});
+document.addEventListener('input',e=>{const t=e.target.closest('input[data-n]');if(t){S.notes[t.dataset.n]=t.value;save()}});
+
+/* exportar y respaldo */
+function rows(){
+ const W=plan(),out=[['Semana','Fase','Día','Ejercicio','Series × reps','Descanso','Resultado','Hecho','Notas']];
+ W.forEach((w,i)=>days(w).forEach((d,j)=>{const id=i+'-'+j;d.ex.forEach(([k,dose,rest],x)=>{const m=EX[k].m,v=S.log[id]?.[k];out.push([w.p===TP?'Prueba':i+1,w.p===TP?'Prueba':PH[w.p].n,d.n,exName(k),dose,rest,m&&v!==undefined?v+' '+m[1]:'',x===0&&S.done[id]?'Sí':'',x===0?(S.notes[id]||''):''])})}));
+ return out;
+}
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(rows().map(r=>r.join('\t')).join('\n'));msg('Tabla copiada. Pégala en una planilla nueva.')}catch(e){msg('No se pudo copiar en este navegador.')}});
+function loadX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='xlsx.full.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+$('xl').addEventListener('click',async()=>{
+ msg('Preparando planilla…');
+ try{await loadX();const ws=XLSX.utils.aoa_to_sheet(rows());ws['!cols']=[{wch:8},{wch:11},{wch:7},{wch:30},{wch:30},{wch:10},{wch:16},{wch:7},{wch:40}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Plan');
+  const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const fn=PROG.nombre+'.xlsx',f=new File([blob],fn,{type:blob.type});
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:PROG.nombre});msg('Planilla lista.');return}catch(e){if(e&&e.name==='AbortError'){msg('');return}}}
+  const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('Planilla lista.')}
+ catch(e){msg('No se pudo crear la planilla; usa “Copiar tabla”.')}
+});
+let cR=false;
+$('rs').addEventListener('click',()=>{if(!cR){cR=true;$('rs').textContent='¿Seguro? Se borra todo tu progreso. Toca otra vez';setTimeout(()=>{cR=false;$('rs').textContent='Empezar de nuevo'},5000);return}
+ S=fresh();save();cR=false;$('rs').textContent='Empezar de nuevo';msg('Listo: puedes responder la evaluación de nuevo.');all();scrollTo({top:0})});
+
+/* instalación */
+let dp=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('inst-btn').hidden=false});
+$('inst-btn').addEventListener('click',async()=>{if(!dp)return;dp.prompt();try{await dp.userChoice}catch(e){}dp=null;$('inst-btn').hidden=true});
+addEventListener('appinstalled',()=>{$('inst-btn').hidden=true});
+if(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches)$('inst').hidden=true;
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!rl){rl=true;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{}))}
+
+window.TDHDom={
+ ready:()=>!!(PROG&&S),
+ started:()=>!!(S&&S.started),
+ progress:()=>{if(!PROG||!S)return null;const W=plan(),r=totals(W);return{d:r.d,t:r.t,qed:S.qed,week:curWeek(W)+1,weeks:W.length}},
+ next:()=>{if(!PROG||!S)return null;const W=plan();for(let i=0;i<W.length;i++){const ds=days(W[i]);for(let j=0;j<ds.length;j++)if(!S.done[i+'-'+j])return{i,j,title:(W[i].p===TP?PROG.prueba.nombre:'Fase '+(W[i].p+1)+' · '+PH[W[i].p].n)+' · semana '+(i+1)+', '+ds[j].n.toLowerCase(),ex:ds[j].ex.map(([k,dose,rest,det])=>({name:exName(k),dose,rest:restSec(rest),k}))}}return null},
+ markNext:()=>{const n=window.TDHDom.next();if(!n)return;lockIn();S.done[n.i+'-'+n.j]=true;save();all()},
+ asComplement:(nd)=>{if(!PROG||!S)return;const qm=PROG.evaluacion.preguntas.find(q=>q.rol==='modo'),qd=PROG.evaluacion.preguntas.find(q=>q.rol==='diasPorSemana');if(qm){const o=qm.opciones.find(o=>o.quitaAccesorios);if(o)S.a[qm.id]=o.valor}if(qd&&!S.started){const o=qd.opciones.find(o=>+o.valor===nd)||qd.opciones[0];S.a[qd.id]=o.valor}save();all()},
+ modo:()=>{if(!PROG||!S)return null;const q=PROG.evaluacion.preguntas.find(q=>q.rol==='modo');const o=q&&q.opciones.find(o=>o.valor===S.a[q.id]);return o?(o.quitaAccesorios?'complemento':'completa'):null},
+ refresh:()=>{if(PROG&&S){renderTec();all()}},
+ current:()=>PROG?PROG.id:null,
+ load:id=>boot(id),
+ summary:()=>{if(!PROG||!S)return null;const W=plan(),r=totals(W),mk=MAIN,sr=mk?series(mk):[];const ds=Object.keys(S.done).length;return{id:PROG.id,nombre:PROG.nombre,dias:nd(),titulo:PROG.titulo||PROG.nombre,teorema:PROG.teorema,started:S.started,qed:S.qed,d:r.d,t:r.t,weeksDone:W.filter((_,i)=>weekOk(W,i)).length,weeks:W.length,metric:mk?{nombre:METRICS[0][1],unidad:METRICS[0][2],serie:sr.map(s=>s.v),primero:sr.length?sr[0].v:null,mejor:best(mk),texto:unit(mk,best(mk))}:null,sesiones:ds}}
+};
+
+let bootP=null,bootId=null;
+function boot(id){id=String(id||'primera-dominada').replace(/[^a-z0-9-]/g,'');if(bootId===id&&bootP)return bootP;bootId=id;
+ bootP=Promise.all([fetch('programas/'+id+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}),THEME?Promise.resolve(THEME):fetch((window.SABOR&&SABOR.tema)||'temas/pizarra-matematica.json').then(r=>r.json()).catch(()=>({}))])
+ .then(([pg,th])=>{if(bootId!==id)return;adapt(pg,th);mo=0;const h1=$('d-h1'),ld=$('d-lead');if(h1)h1.textContent=pg.titulo||pg.nombre;if(ld)ld.textContent=pg.lead||'';loadState();renderTec();all()})
+ .catch(()=>{bootP=null;bootId=null;$('week').innerHTML='<p class="note">No se pudo cargar el programa. Revisa tu conexión y vuelve a abrir la app.</p>'});
+ return bootP}
+const hp=(location.hash.match(/^#\/p\/([a-z0-9-]+)/)||[])[1];
+let first='primera-dominada';try{const r=JSON.parse(localStorage.getItem(NS+'templo-v1')||'{}');if(r.logro)first=r.logro}catch(e){}
+boot(hp&&/^(primera-dominada|de-1-a-5)$/.test(hp)?hp:first);
+}

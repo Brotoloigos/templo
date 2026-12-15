@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Templo">
-<script src="sabor.js?v=27"></script>
+<script src="sabor.js?v=a5878ac4"></script>
 <script>try{var S=window.SABOR||{},de=document.documentElement;de.dataset.sabor=S.id||"fernanda";var r=JSON.parse(localStorage.getItem((S.ns||"tdh-")+"templo-v1")||"{}");de.dataset.estilo=S.mate===false?"tiza":r.estilo?(r.estilo==="tierno"?"cuaderno":r.estilo):"jardin";document.documentElement.dataset.luz=r.luz||"claro";if(r.acento)document.documentElement.dataset.acento=r.acento}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -428,6 +428,12 @@ a.mt{text-decoration:none}
 .ident-libre{display:grid;gap:10px}
 .ident-libre label{display:grid;gap:4px;font-weight:700}
 .est-h{margin-top:34px}
+.niv-sel{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:10px}
+.niv{font:inherit;text-align:left;display:grid;gap:4px;padding:14px 16px;border-radius:var(--r);border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;min-height:44px}
+.niv b{font-size:20px}
+.niv span{color:var(--mut);font-size:15px;line-height:1.4}
+.niv[aria-pressed=true]{border-color:var(--coral);background:var(--soft)}
+.niv[aria-pressed=true] b{color:var(--coral)}
 .est-h3{margin:22px 0 10px;font-size:18px}
 .pr-in input.ancho{width:22em}
 .ident-libre select,.guia-form select,.guia-form input[type=number],.guia-form input[type=text]{font:inherit;font-size:17px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px;max-width:100%}
@@ -558,6 +564,6 @@ a.mt{text-decoration:none}
 <div id="qed" hidden></div>
 <div id="toast" hidden role="status" aria-live="polite"></div>
 
-<script src="dominada.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="dominada.js?v=a5878ac4"></script>
+<script src="app.js?v=a5878ac4"></script>
 </body></html>

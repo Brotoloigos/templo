@@ -150,7 +150,7 @@ addEventListener('hashchange',route);
 function pintaBienv(){const h=document.querySelector('#v-app .bv-h1');if(h)h.textContent=R.nombre?`${g('Bienvenida','Bienvenido','Te damos la bienvenida')}, ${R.nombre}`:'El Templo del Hierro'}
 function viewModo(){
  show(true);scrollTo(0,0);document.title='El Templo del Hierro';
- V.innerHTML=`<header class="band board"><div class="wrap hero-t"><div><p class="hand" style="margin:0 0 6px;opacity:.8">Hecho por Carlos</p><h1 class="bv-h1"></h1><p class="lead">${MATE?'Tu entrenamiento de fuerza, con un poco de matemática y mucho cariño.':'Tu entrenamiento de fuerza, con los mismos programas de la app Android.'} Antes de empezar, hazla tuya: son dos pasos y todo se puede cambiar después.</p></div><div class="ill">${ILL}</div></div></header>
+ V.innerHTML=`<header class="band board"><div class="wrap hero-t"><div><p class="hand" style="margin:0 0 6px;opacity:.8">Hecho por Carlos</p><h1 class="bv-h1"></h1><p class="lead">${MATE?'Programas de fuerza y dominadas, semana a semana.':'Tu entrenamiento de fuerza, con los mismos programas de la app Android.'} Configúrala en dos pasos; todo se puede cambiar después.</p></div><div class="ill">${ILL}</div></div></header>
  <section class="band"><div class="wrap bienv">${instalarHTML('bienvenida')}
  <div class="paso"><h2><span class="pn">1</span>Tú</h2><div data-personal></div></div>
  <div class="paso"><h2><span class="pn">2</span>Cómo quieres usarla</h2><p class="note" style="margin:0 0 10px">Toca una para entrar.</p><div class="modos">

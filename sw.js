@@ -1,5 +1,5 @@
-const C='hierro-v58316490';
-const CORE=['./', 'index.html', 'sabor.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'app.js?v=58316490', 'dominada.js?v=58316490', 'programas/indice.json', 'programas/primera-dominada.json', 'programas/de-1-a-5.json', 'temas/templo.json'];
+const C='hierro-v36987e06';
+const CORE=['./', 'index.html', 'sabor.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'app.js?v=36987e06', 'dominada.js?v=36987e06', 'programas/indice.json', 'programas/primera-dominada.json', 'programas/de-1-a-5.json', 'temas/templo.json'];
 /* Cada versión guarda su propio juego de archivos: la página y sus scripts nunca se mezclan con los de otra versión.
    Los programas y temas se actualizan al usarlos. Nunca se guarda una respuesta de error. */
 const FAMILIA=C.split('-v')[0]+'-v',LIMITE=3500;
